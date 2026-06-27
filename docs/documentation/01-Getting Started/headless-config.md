@@ -276,3 +276,23 @@ module.exports = {
 
 More for info check out the [preview docs](/learn/wordpress-integration/previews#the-usepostlinkforredirect-setting).
 
+### ttl
+
+The preview session lifetime, in seconds. Controls the `maxAge` of the preview cookie. Defaults to `300` (5 minutes); non-positive or invalid values fall back to the default.
+
+:::warning
+This setting only controls the **frontend** cookie. The WordPress JWT has its own expiry, controlled by the `tenup_headless_wp_preview_token_ttl` PHP filter. You must set **both** to the same value for preview sessions to actually last longer — the effective lifetime is the smaller of the two.
+:::
+
+```js
+module.exports = {
+	// other configs.
+	// ...
+
+	preview: {
+		ttl: 3600 // 1 hour
+	}
+}
+```
+
+More info, including the matching PHP filter, in the [preview docs](/learn/wordpress-integration/previews#configuring-the-preview-session-length-ttl).

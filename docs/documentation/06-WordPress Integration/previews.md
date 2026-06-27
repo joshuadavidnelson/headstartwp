@@ -323,11 +323,80 @@ $post_name = empty( $post->post_name ) ? '%postname%' : $post->post_name;
 
 When building the permalink for draft posts the framework will automatically replace `%postname` or `%pagename%` with the post_name (based on the title) or a fallback to post id.
 
+## Configuring the preview session length (TTL)
+
+By default, preview sessions last **5 minutes**. This limit is governed by **two independent values** that must agree:
+
+1. The expiry of the **WordPress-generated JWT** preview token (`exp`), set by the plugin.
+2. The `maxAge` of the **Next.js preview cookie** that stores that JWT on the frontend.
+
+On every preview navigation the frontend reads the JWT from the cookie and reuses it to authenticate REST requests to WordPress. As a result, **the effective preview lifetime is the smaller of the two values** — if the cookie outlives the JWT (or vice versa), previews silently stop working once the shorter one expires.
+
+:::warning
+To extend preview sessions you must raise **both** the PHP filter and the JS option to the **same value, in seconds**. Setting only one has no useful effect.
+:::
+
+### WordPress (PHP)
+
+Use the `tenup_headless_wp_preview_token_ttl` filter to control how long the preview JWT is valid. It receives the default TTL (300 seconds), the post id, and the post type:
+
+```php title="functions.php"
+add_filter(
+	'tenup_headless_wp_preview_token_ttl',
+	function ( $ttl, $post_id, $post_type ) {
+		// Make preview tokens valid for 1 hour.
+		return HOUR_IN_SECONDS;
+	},
+	10,
+	3
+);
+```
+
+This filter only affects preview tokens — the ISR/cache-flush token is unaffected.
+
+### Next.js (JS/TS)
+
+Set the cookie lifetime (in seconds) to the same value. You can do this globally in `headstartwp.config.js`:
+
+```javascript title="headstartwp.config.js"
+module.exports = {
+	// other configs...
+	preview: {
+		ttl: 3600, // 1 hour — must match the PHP filter value
+	},
+};
+```
+
+Or override it per route handler. This works for both the App Router (`previewRouteHandler`) and the Pages Router (`previewHandler`); the handler option takes precedence over the global `preview.ttl` config:
+
+```ts title="app/api/preview/route.ts (App Router)"
+import { previewRouteHandler } from '@headstartwp/next/app';
+import type { NextRequest } from 'next/server';
+
+export async function GET(request: NextRequest) {
+	return previewRouteHandler(request, { ttl: 3600 });
+}
+```
+
+```ts title="pages/api/preview.js (Pages Router)"
+import { previewHandler } from '@headstartwp/next';
+
+export default async function handler(req, res) {
+	return previewHandler(req, res, { ttl: 3600 });
+}
+```
+
+### Security considerations
+
+The 5-minute default is intentionally short. The preview token is a JWT that is passed in the preview **URL query string**, so it can end up in server access logs, the `Referer` header, browser history, and CDN logs. It is a bearer token: anyone who obtains it can replay it to read the previewed post until it expires, and there is no per-token revocation — the only way to invalidate outstanding tokens early is to rotate the WordPress signing key (`TENUP_HEADLESS_JWT_AUTH_KEY` / `SECURE_AUTH_KEY`), which invalidates all tokens and sessions at once. A short lifetime keeps this exposure window small.
+
+Extending the TTL is a deliberate choice. It is perfectly reasonable when you have other controls in place — for example, a private/authenticated preview environment or a network boundary in front of the frontend — or when you intentionally want a longer-lived or shareable "public preview" link. Set it to the shortest value that fits your workflow, and lengthen it knowingly rather than to avoid re-opening previews.
+
 ## FAQ
 
 **After a while, the preview URL stops working**
 
-The JWT token expires after 5 min by default, after this period, open another preview window from WordPress to preview the post. The Next.js draft mode cookie also lasts for only 5 minutes by default (as set by the `maxAge: 5 * 60` in the previewRouteHandler).
+The JWT token expires after 5 min by default, after this period, open another preview window from WordPress to preview the post. The Next.js draft mode cookie also lasts for only 5 minutes by default (as set by the `maxAge: 5 * 60` in the previewRouteHandler). To extend how long previews stay valid, raise both values together as described in [Configuring the preview session length (TTL)](#configuring-the-preview-session-length-ttl).
 
 **I'm unable to preview a custom post type**
 
