@@ -74,6 +74,18 @@ export type PreviewRouteHandlerOptions = {
 		postTypeDef: CustomPostType;
 		post: PostEntity;
 	}) => void;
+
+	/**
+	 * Overrides the preview cookie lifetime, in seconds.
+	 *
+	 * Takes precedence over the global `preview.ttl` config. Defaults to the global
+	 * `preview.ttl` and then to 300 (5 minutes).
+	 *
+	 * IMPORTANT: must be set in tandem with the `tenup_headless_wp_preview_token_ttl` PHP
+	 * filter (same value) for sessions to actually last longer — the effective lifetime is
+	 * the smaller of the JWT expiry and this cookie maxAge.
+	 */
+	ttl?: number;
 };
 
 /**
@@ -214,9 +226,13 @@ export async function previewRouteHandler(
 					})
 				: defaultRedirectPath;
 
+		// fall back to the default for a missing or invalid (non-positive) ttl
+		const ttl = options.ttl ?? preview?.ttl;
+		const maxAge = typeof ttl === 'number' && ttl > 0 ? ttl : 5 * 60;
+
 		const cookiesObject = await cookies();
 		cookiesObject.set(COOKIE_NAME, JSON.stringify(previewData), {
-			maxAge: 5 * 60,
+			maxAge,
 			// remove trailing slash
 			path: redirectPath.replace(/\/$/, ''),
 			httpOnly: true,

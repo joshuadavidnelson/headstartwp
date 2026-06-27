@@ -72,6 +72,19 @@ export type PreviewConfig = {
 	 * to redirect to the appropriate route for previewing
 	 */
 	usePostLinkForRedirect?: boolean;
+
+	/**
+	 * The preview session lifetime, in seconds. Controls the `maxAge` of the preview cookie.
+	 * Non-positive or invalid values fall back to the default.
+	 *
+	 * IMPORTANT: This only controls the frontend cookie. The WordPress-generated JWT has its
+	 * own expiry (default 5 minutes) controlled by the `tenup_headless_wp_preview_token_ttl`
+	 * PHP filter. To actually extend preview sessions you MUST set BOTH to the same value —
+	 * the effective lifetime is the smaller of the two.
+	 *
+	 * @default 300
+	 */
+	ttl?: number;
 };
 
 export type FetchStrategyCacheHandler = {

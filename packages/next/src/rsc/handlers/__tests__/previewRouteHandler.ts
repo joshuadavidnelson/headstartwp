@@ -215,4 +215,113 @@ describe('previewRouteHandler', () => {
 			req,
 		});
 	});
+
+	it('uses the global preview.ttl config for the cookie maxAge', async () => {
+		setHeadstartWPConfig({ ...config, preview: { ttl: 3600 } });
+
+		const searchParams = new URLSearchParams({
+			post_id: DRAFT_POST_ID.toString(),
+			token: VALID_AUTH_TOKEN.toString(),
+			post_type: 'post',
+		});
+
+		const req = new NextRequest(`https://js1.10up.com?${searchParams.toString()}`);
+
+		const previewDataPayload = JSON.stringify({
+			id: DRAFT_POST_ID,
+			postType: 'post',
+			revision: false,
+			authToken: VALID_AUTH_TOKEN,
+		});
+
+		await expect(() => previewRouteHandler(req)).rejects.toThrow('NEXT_REDIRECT');
+
+		expect(nextHeaders.cookies().set).toHaveBeenCalledWith(COOKIE_NAME, previewDataPayload, {
+			httpOnly: true,
+			maxAge: 3600,
+			path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto',
+		});
+	});
+
+	it('lets the ttl handler option override the global preview.ttl config', async () => {
+		setHeadstartWPConfig({ ...config, preview: { ttl: 3600 } });
+
+		const searchParams = new URLSearchParams({
+			post_id: DRAFT_POST_ID.toString(),
+			token: VALID_AUTH_TOKEN.toString(),
+			post_type: 'post',
+		});
+
+		const req = new NextRequest(`https://js1.10up.com?${searchParams.toString()}`);
+
+		const previewDataPayload = JSON.stringify({
+			id: DRAFT_POST_ID,
+			postType: 'post',
+			revision: false,
+			authToken: VALID_AUTH_TOKEN,
+		});
+
+		await expect(() => previewRouteHandler(req, { ttl: 7200 })).rejects.toThrow(
+			'NEXT_REDIRECT',
+		);
+
+		expect(nextHeaders.cookies().set).toHaveBeenCalledWith(COOKIE_NAME, previewDataPayload, {
+			httpOnly: true,
+			maxAge: 7200,
+			path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto',
+		});
+	});
+
+	it('honors the ttl handler option when no global preview.ttl config is set', async () => {
+		// beforeEach resets to the base config (no preview.ttl) — exercises the option-only branch
+		const searchParams = new URLSearchParams({
+			post_id: DRAFT_POST_ID.toString(),
+			token: VALID_AUTH_TOKEN.toString(),
+			post_type: 'post',
+		});
+
+		const req = new NextRequest(`https://js1.10up.com?${searchParams.toString()}`);
+
+		const previewDataPayload = JSON.stringify({
+			id: DRAFT_POST_ID,
+			postType: 'post',
+			revision: false,
+			authToken: VALID_AUTH_TOKEN,
+		});
+
+		await expect(() => previewRouteHandler(req, { ttl: 7200 })).rejects.toThrow(
+			'NEXT_REDIRECT',
+		);
+
+		expect(nextHeaders.cookies().set).toHaveBeenCalledWith(COOKIE_NAME, previewDataPayload, {
+			httpOnly: true,
+			maxAge: 7200,
+			path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto',
+		});
+	});
+
+	it('falls back to the default maxAge when ttl is non-positive', async () => {
+		const searchParams = new URLSearchParams({
+			post_id: DRAFT_POST_ID.toString(),
+			token: VALID_AUTH_TOKEN.toString(),
+			post_type: 'post',
+		});
+
+		const req = new NextRequest(`https://js1.10up.com?${searchParams.toString()}`);
+
+		const previewDataPayload = JSON.stringify({
+			id: DRAFT_POST_ID,
+			postType: 'post',
+			revision: false,
+			authToken: VALID_AUTH_TOKEN,
+		});
+
+		await expect(() => previewRouteHandler(req, { ttl: 0 })).rejects.toThrow('NEXT_REDIRECT');
+
+		expect(nextHeaders.cookies().set).toHaveBeenCalledWith(COOKIE_NAME, previewDataPayload, {
+			httpOnly: true,
+			maxAge: 300,
+			path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto',
+		});
+	});
 });

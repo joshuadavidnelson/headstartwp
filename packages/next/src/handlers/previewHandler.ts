@@ -82,6 +82,18 @@ export type PreviewHandlerOptions = {
 		post: PostEntity,
 		previewData: PreviewData,
 	) => PreviewData;
+
+	/**
+	 * Overrides the preview cookie lifetime, in seconds.
+	 *
+	 * Takes precedence over the global `preview.ttl` config. Defaults to the global
+	 * `preview.ttl` and then to 300 (5 minutes).
+	 *
+	 * IMPORTANT: must be set in tandem with the `tenup_headless_wp_preview_token_ttl` PHP
+	 * filter (same value) for sessions to actually last longer — the effective lifetime is
+	 * the smaller of the JWT expiry and this cookie maxAge.
+	 */
+	ttl?: number;
 };
 
 function withPreviewSuffix(path: string) {
@@ -233,8 +245,12 @@ export async function previewHandler(
 				typeof options.onRedirect === 'undefined' ||
 				typeof options.getRedirectPath === 'function';
 
+			// fall back to the default for a missing or invalid (non-positive) ttl
+			const ttl = options.ttl ?? preview?.ttl;
+			const maxAge = typeof ttl === 'number' && ttl > 0 ? ttl : 5 * 60;
+
 			res.setPreviewData(previewData, {
-				maxAge: 5 * 60,
+				maxAge,
 				// we can only safely narrow the cookie to a path if getRedirectPath is implemented or
 				// it's using the default behavior without a custom onRedirect
 				path: shouldSetPathInCookie ? redirectPath : '/',

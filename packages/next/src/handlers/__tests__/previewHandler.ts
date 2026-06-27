@@ -14,6 +14,11 @@ describe('previewHandler', () => {
 		setHeadstartWPConfig(config);
 	});
 
+	// several tests mutate the global config; reset it so state never leaks between tests
+	afterEach(() => {
+		setHeadstartWPConfig(config);
+	});
+
 	it('does not accepts POST requests', async () => {
 		const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
 			method: 'POST',
@@ -322,6 +327,91 @@ describe('previewHandler', () => {
 		expect(
 			removeSourceUrl({ link: res._getRedirectUrl(), backendUrl: 'https://js1.10up.com' }),
 		).toBe('/2020/05/07/modi-qui-dignissimos-sed-assumenda-sint-iusto-preview=true');
+	});
+
+	it('uses the global preview.ttl config for the cookie maxAge', async () => {
+		setHeadstartWPConfig({ ...config, preview: { ttl: 3600 } });
+
+		const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
+			method: 'GET',
+			query: { post_id: DRAFT_POST_ID, token: VALID_AUTH_TOKEN, post_type: 'post' },
+		});
+
+		res.setPreviewData = jest.fn();
+		await previewHandler(req, res);
+
+		expect(res.setPreviewData).toHaveBeenCalledWith(
+			{
+				authToken: 'this is a valid auth',
+				id: 57,
+				postType: 'post',
+				revision: false,
+			},
+			{ maxAge: 3600, path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto-preview=true' },
+		);
+	});
+
+	it('lets the ttl handler option override the global preview.ttl config', async () => {
+		setHeadstartWPConfig({ ...config, preview: { ttl: 3600 } });
+
+		const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
+			method: 'GET',
+			query: { post_id: DRAFT_POST_ID, token: VALID_AUTH_TOKEN, post_type: 'post' },
+		});
+
+		res.setPreviewData = jest.fn();
+		await previewHandler(req, res, { ttl: 7200 });
+
+		expect(res.setPreviewData).toHaveBeenCalledWith(
+			{
+				authToken: 'this is a valid auth',
+				id: 57,
+				postType: 'post',
+				revision: false,
+			},
+			{ maxAge: 7200, path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto-preview=true' },
+		);
+	});
+
+	it('honors the ttl handler option when no global preview.ttl config is set', async () => {
+		// no preview.ttl config — exercises the option-only branch
+		const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
+			method: 'GET',
+			query: { post_id: DRAFT_POST_ID, token: VALID_AUTH_TOKEN, post_type: 'post' },
+		});
+
+		res.setPreviewData = jest.fn();
+		await previewHandler(req, res, { ttl: 7200 });
+
+		expect(res.setPreviewData).toHaveBeenCalledWith(
+			{
+				authToken: 'this is a valid auth',
+				id: 57,
+				postType: 'post',
+				revision: false,
+			},
+			{ maxAge: 7200, path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto-preview=true' },
+		);
+	});
+
+	it('falls back to the default maxAge when ttl is non-positive', async () => {
+		const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
+			method: 'GET',
+			query: { post_id: DRAFT_POST_ID, token: VALID_AUTH_TOKEN, post_type: 'post' },
+		});
+
+		res.setPreviewData = jest.fn();
+		await previewHandler(req, res, { ttl: 0 });
+
+		expect(res.setPreviewData).toHaveBeenCalledWith(
+			{
+				authToken: 'this is a valid auth',
+				id: 57,
+				postType: 'post',
+				revision: false,
+			},
+			{ maxAge: 300, path: '/modi-qui-dignissimos-sed-assumenda-sint-iusto-preview=true' },
+		);
 	});
 
 	setHeadstartWPConfig({
