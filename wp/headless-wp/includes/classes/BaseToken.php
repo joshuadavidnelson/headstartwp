@@ -16,17 +16,22 @@ abstract class BaseToken {
 	/**
 	 * Generate token using the given payload.
 	 *
-	 * @param array $payload The payload to use for the token.
+	 * @param array    $payload The payload to use for the token.
+	 * @param int|null $ttl     Optional. Token lifetime in seconds. Defaults to 5 minutes.
 	 */
-	public static function generate( $payload ) {
+	public static function generate( $payload, $ttl = null ) {
 		// Get the current time to compute issue and expiration time.
 		$issued_at = time();
+
+		// Fall back to the default for a missing or invalid (non-numeric or non-positive) TTL
+		// so a misconfigured filter can't produce an already-expired token.
+		$ttl = ( is_numeric( $ttl ) && (int) $ttl > 0 ) ? (int) $ttl : 5 * MINUTE_IN_SECONDS;
 
 		// Generate payload.
 		$payload = array_merge(
 			[
 				'iat'       => $issued_at,
-				'exp'       => $issued_at + 5 * MINUTE_IN_SECONDS,
+				'exp'       => $issued_at + $ttl,
 				'generator' => '10up-headless-wp',
 			],
 			$payload

@@ -99,6 +99,59 @@ class TestPreview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the preview token TTL is configurable.
+	 *
+	 * @return void
+	 */
+	public function test_preview_token_ttl_filter() {
+		// By default the token expires 5 minutes after it is issued.
+		$default_token   = PreviewToken::generate( [ 'type' => 'preview' ] );
+		$default_payload = (array) PreviewToken::get_payload_from_token( $default_token );
+
+		$this->assertEqualsWithDelta(
+			5 * MINUTE_IN_SECONDS,
+			$default_payload['exp'] - $default_payload['iat'],
+			2
+		);
+
+		// A custom TTL passed to generate() is honored.
+		$custom_token   = PreviewToken::generate( [ 'type' => 'preview' ], HOUR_IN_SECONDS );
+		$custom_payload = (array) PreviewToken::get_payload_from_token( $custom_token );
+
+		$this->assertEqualsWithDelta(
+			HOUR_IN_SECONDS,
+			$custom_payload['exp'] - $custom_payload['iat'],
+			2
+		);
+
+		// A non-positive or invalid TTL falls back to the default.
+		$invalid_token   = PreviewToken::generate( [ 'type' => 'preview' ], 0 );
+		$invalid_payload = (array) PreviewToken::get_payload_from_token( $invalid_token );
+
+		$this->assertEqualsWithDelta(
+			5 * MINUTE_IN_SECONDS,
+			$invalid_payload['exp'] - $invalid_payload['iat'],
+			2
+		);
+
+		// The filter resolves to the default value...
+		$this->assertEquals(
+			5 * MINUTE_IN_SECONDS,
+			apply_filters( 'tenup_headless_wp_preview_token_ttl', 5 * MINUTE_IN_SECONDS, 1, 'post' )
+		);
+
+		// ...and can be overridden.
+		add_filter( 'tenup_headless_wp_preview_token_ttl', fn() => HOUR_IN_SECONDS );
+
+		$this->assertEquals(
+			HOUR_IN_SECONDS,
+			apply_filters( 'tenup_headless_wp_preview_token_ttl', 5 * MINUTE_IN_SECONDS, 1, 'post' )
+		);
+
+		remove_all_filters( 'tenup_headless_wp_preview_token_ttl' );
+	}
+
+	/**
 	 * Tests getting the token payload
 	 *
 	 * @return void
